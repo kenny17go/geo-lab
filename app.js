@@ -9,7 +9,7 @@ const byCat=c=>bank.filter(p=>p.cat===c),shuffle=a=>{
 let record={scores:{},wrong:[],history:[]}
 try{record=JSON.parse(localStorage.geoLab1)||record}catch{}
 function save(){try{localStorage.geoLab1=JSON.stringify(record)}catch{$('offline').textContent='未存檔'}}
-let group='山脈',mode=0,count=10,study=false,selected=null,deck=[],i=0,score=0,q,choices=[],kind,answered=false,miss=null,submitted='',review=false
+let group='山脈',mode=0,count=10,study=false,explore=false,selected=null,deck=[],i=0,score=0,q,choices=[],kind,answered=false,miss=null,submitted='',review=false
 let w,h,cx,cy,s,base
 function visible(){
  if(!q)return study?byCat(group):byCat(group==='全部'?'山脈':group)
@@ -94,16 +94,16 @@ function draw(){
   if(p===focus||p===miss)continue
   if(p.lines){path(p);ctx.strokeStyle='#086da6';ctx.lineWidth=2;ctx.stroke()}
   if(q&&kind===1)dot(p,'#063e43',13,'ABCD'[choices.indexOf(p)])
-  else if(!p.lines)dot(p,'#075856',6)
+  else if(!p.lines||(!q&&study&&explore))dot(p,'#075856',6)
  }
  for(let p of [miss,focus]){
   if(!p)continue
   let color=p===miss?'#ad4334':answered?'#036346':'#ce4e13'
   if(p.lines){path(p);ctx.lineWidth=6;ctx.strokeStyle='#fff9';ctx.stroke();ctx.lineWidth=3.5;ctx.strokeStyle=color;ctx.stroke()}
   dot(p,color,12,p===miss?'×':q&&!answered?'?':'✓')
-  if(q&&answered&&p!==miss)tag(p,p.name)
+  if((q&&answered&&p!==miss)||(!q&&study&&explore))tag(p,p.name)
  }
- if(!q)overview(items)
+ if(!q&&!(study&&explore))overview(items)
  $('scale').textContent='約 '+Math.round(80/s*.28)+' km / 80 px'
 }
 function zoom(f,x=w/2,y=h/2){
@@ -145,7 +145,7 @@ canvas.onpointerup=e=>{
  found=near[0]
  }
  if(q)answer(found)
- else{if(group==='全部')group=found.cat;selected=found;study=true;menu(false)}
+ else{if(group==='全部')group=found.cat;selected=study&&explore&&selected===found?null:found;study=true;menu(false)}
 }
 function note(p){
  return p.lines?'藍線為簡化河段，圓點為選答標記。':p.cat==='縣市'?'以縣市政府所在地附近為代表。':p.cat==='山脈'||p.cat==='地形'?'以代表點辨識，並未標示完整範圍。':'以地理位置附近的圓點辨識。'
@@ -158,11 +158,16 @@ function menu(reset=true){
  const pool=group==='全部'?bank:byCat(group)
  panel.innerHTML='<small>TAIWAN　/　地圖練習</small><h1>臺灣地形探索</h1>'+
  '<div class="row"><select aria-label="選擇分類" id="group">'+options(study?cats:['全部',...cats],group)+'</select><button id="study">'+(study?'返回測驗':'地圖學習')+'</button></div>'+
- (study?'<div class="categories">'+cats.map(c=>'<button data-cat="'+c+'" class="'+(group===c?'on':'')+'">'+c+'</button>').join('')+'</div><p class="soft">'+group+' · 共 '+pool.length+' 個地名<br>'+ (selected?selected.name+'　'+note(selected):'全圖顯示所有名稱，點標籤可醒目標示。')+'</p>'+(selected?'<button class="primary" id="locate">放大看位置</button>':''):
+ (study?'<div class="grid switcher">'+['全圖學習','點選探索'].map((title,j)=>'<button data-view="'+j+'" aria-pressed="'+(explore===!!j)+'" class="'+(explore===!!j?'on':'')+'">'+title+'</button>').join('')+'</div><div class="categories">'+cats.map(c=>'<button data-cat="'+c+'" class="'+(group===c?'on':'')+'">'+c+'</button>').join('')+'</div><p class="soft">'+group+' · 共 '+pool.length+' 個地名<br>'+ (selected?selected.name+'　'+note(selected):explore?'點圓點或河道看名稱，再點一次隱藏。':'全圖顯示所有名稱，點標籤可醒目標示。')+'</p>'+(selected?'<button class="primary" id="locate">放大看位置</button>':''):
  '<label>測驗方式 · '+pool.length+' 個地名</label><div class="grid">'+modes.map((m,j)=>'<button data-mode="'+j+'" class="'+(mode===j?'on':'')+'">'+m+'</button>').join('')+'</div><label>每回題數</label><select id="count">'+options([5,10,20,'全部'],count)+'</select><button class="primary" id="start">開始測驗　→</button><button id="review" '+(record.wrong.length?'':'disabled')+'>錯題重練 · '+record.wrong.length+'</button>')
  $('group').onchange=e=>{group=e.target.value;selected=null;menu()}
  $('study').onclick=()=>{study=!study;if(group==='全部')group='山脈';selected=null;menu()}
  if(study){
+ panel.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
+  const nextView=b.dataset.view==='1'
+  if(nextView===explore)return
+  explore=nextView;selected=null;menu(false)
+ })
  panel.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{group=b.dataset.cat;selected=null;menu()})
  if(selected) $('locate').onclick=()=>{cx=selected.x;cy=selected.y;s=base*(selected.lines?2:4);draw()}
  }else{
@@ -216,7 +221,7 @@ function finish(){
 }
 function show(html){$('info').innerHTML=html;$('sheet').showModal()}
 $('stats').onclick=()=>show('<h2>分類答對率</h2>'+cats.map(c=>{let [a,b]=record.scores[c]||[0,0];return c+'　'+(b?Math.round(100*a/b)+'%　'+a+' / '+b:'尚未練習')+'<br>'}).join('')+'<hr>待複習　'+(record.wrong.join('、')||'目前沒有錯題')+'<hr>最近 30 回<br>'+record.history.map(([d,c,a,b])=>d+'　'+c+'　'+a+'/'+b).join('<br>'))
-$('about').onclick=()=>show('<h2>臺灣圖誌</h2>GeoLab V1.1 · '+bank.length+' 個地名<p>雙指縮放或拖曳。相鄰位置請放大後再點選。題數超過分類時採全部。綜合挑戰依序輪替三種題型。錯題答對後移除，紀錄只存在本機。</p><p>山脈、地形、縣市等為人工整理的代表點，未逐點測量。河道取自經濟部水利署 <a href="https://data.gov.tw/dataset/25780">河川支流</a>、<a href="https://data.gov.tw/dataset/25781">河川河道</a>，依<a href="https://data.gov.tw/license">政府資料開放授權條款第 1 版</a>簡化。舊圖資可能缺段，僅供學習。</p><p>分層設色與陰影依 <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a> 製作。© Mapzen contributors · SRTM, GMTED, ETOPO1 等。<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">完整來源及授權</a></p>')
+$('about').onclick=()=>show('<h2>臺灣圖誌</h2>GeoLab V1.2 · '+bank.length+' 個地名<p>雙指縮放或拖曳。相鄰位置請放大後再點選。題數超過分類時採全部。綜合挑戰依序輪替三種題型。錯題答對後移除，紀錄只存在本機。</p><p>山脈、地形、縣市等為人工整理的代表點，未逐點測量。河道取自經濟部水利署 <a href="https://data.gov.tw/dataset/25780">河川支流</a>、<a href="https://data.gov.tw/dataset/25781">河川河道</a>，依<a href="https://data.gov.tw/license">政府資料開放授權條款第 1 版</a>簡化。舊圖資可能缺段，僅供學習。</p><p>分層設色與陰影依 <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a> 製作。© Mapzen contributors · SRTM, GMTED, ETOPO1 等。<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">完整來源及授權</a></p>')
 pic.onload=draw;pic.src='tw.webp'
 new ResizeObserver(resize).observe(canvas);resize();menu()
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('offline').textContent='可離線').catch(()=>$('offline').textContent='未快取')
