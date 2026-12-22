@@ -2,3 +2,22 @@
 @media(max-width:900px){article{width:320px;padding:15px}main{gap:10px;padding:10px}header{font-size:14px;gap:5px}header img{width:34px}header button{padding:6px}section{height:calc(100dvh - 82px)}}
 @media(max-width:680px) and (orientation:portrait), (max-width:560px){main{display:block;padding:0 0 env(safe-area-inset-bottom)}section{height:49dvh;border-radius:0;position:relative;top:0}article{width:100%;border-radius:0;padding:16px}h1,h2{font-size:23px;margin:2px 0 8px}header small{font-size:11px}strong{font-size:18px}header{padding:4px 8px}.tag,.legend{font-size:10px;padding:4px}.tools{right:6px}.tools button{width:44px}.primary{padding:10px}.soft{margin:4px 0}body.play section{height:46dvh}}
 @media(orientation:landscape) and (max-height:550px){header{display:none}section{height:96dvh}main{padding:2dvh}article{align-self:flex-start}h1,h2{font-size:22px}}
+body:not(.play) .tools{display:flex;bottom:3px;right:4px;gap:3px}
+body:not(.play) .legend{bottom:9px;left:5px}
+body:not(.play) .tag{top:4px}
+body:not(.play) section{min-height:350px}
+body.dense section{min-height:484px}
+.categories{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:10px}
+.categories button{padding:6px 1px}
+.reading #group,.reading h1,.reading #panel>small{display:none}
+.reading #panel{display:flex;flex-direction:column}
+.reading .categories{order:-1;margin:0 0 8px}
+.reading #study{width:100%}
+.reading section{height:calc(100dvh - 104px)}
+@media(max-width:680px) and (orientation:portrait),(max-width:560px){
+.reading section{height:calc(100dvh - 237px)}
+.reading article{padding:8px 12px}
+body:not(.play) .legend i{width:42px}
+body:not(.play) #scale{display:none}
+}
+@media(max-height:550px) and (orientation:landscape){body:not(.play) section{position:relative;top:0}}

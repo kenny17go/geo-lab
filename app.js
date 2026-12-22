@@ -18,7 +18,14 @@ function visible(){
 function fitMap(){
  const pts=visible(),all=pts.some(p=>p.x<590||p.y<405||p.y>1870)
  cx=all?808:1039;cy=all?1024:1133
- base=Math.min((w-26)/(all?1650:939),(h-32)/(all?2050:1510));s=base
+ base=Math.min((w-26)/(all?1650:939),(h-32)/(all?2050:1510))
+ if(!q){
+  const margin=w<355?66:w<480?74:92
+  const xs=pts.map(p=>p.x)
+  base=Math.min(base,(w-margin*2)/(Math.max(...xs)-Math.min(...xs)))
+  cx=Math.max(Math.max(...xs)-(w/2-margin)/base,Math.min(cx,Math.min(...xs)+(w/2-margin)/base))
+ }
+ s=base
  draw()
 }
 function resize(){
@@ -41,17 +48,42 @@ function tag(p,t){
  let x=X(p.x),y=Y(p.y)
  if(x<0||x>w||y<0||y>h)return
  let left=Math.min(w-width-2,Math.max(2,x+(x>w/2?-width-14:14)))
- if(!study&&!q){
-  const dy=({'玉山山脈':-24,'阿里山山脈':12,'海岸山脈':12}[t]||0)
-  let right=['玉山山脈','海岸山脈','雪山山脈'].includes(t)
-  left=Math.max(2,Math.min(w-width-2,x+(right?24:-width-24)))
-  ctx.beginPath();ctx.moveTo(x,y);y+=dy;ctx.lineTo(right?left:left+width,y)
-  ctx.strokeStyle='#124444';ctx.lineWidth=1.4;ctx.stroke()
- }
  ctx.fillStyle='#063e43ec';ctx.beginPath();ctx.roundRect(left,y-12,width,24,6);ctx.fill()
  ctx.fillStyle='white';ctx.textAlign='left';ctx.fillText(t,left+7,y+5)
 }
+let labels=[]
+function overview(items){
+ const font=items.length===29&&h<503?12:w<355?12:w<480?13:15
+ ctx.font='bold '+font+'px system-ui'
+ const points=items.filter(p=>X(p.x)>=0&&X(p.x)<=w&&Y(p.y)>=0&&Y(p.y)<=h).sort((a,b)=>a.x-b.x)
+ const split=points[0]?.lines&&points.length===29&&h>=448?19:Math.ceil(points.length/2)
+ const top=39,bottom=h-59
+ for(let side of [0,1]){
+  let list=points.slice(side?split:0,side?points.length:split).sort((a,b)=>a.y-b.y)
+  const gap=Math.min(font+14,(bottom-top)/Math.max(1,list.length-1))
+  let prev=top-gap
+  list.forEach((p,j)=>{
+   const y=Math.max(prev+gap,Math.min(bottom-(list.length-1-j)*gap,Y(p.y)))
+   prev=y
+   const width=Math.ceil(ctx.measureText(p.name).width)+12
+   const left=side?w-width-5:5
+   labels.push({p,left,y,width,height:Math.min(gap-2,font+10),side})
+  })
+ }
+ for(let {p,left,y,width,side} of labels){
+  ctx.beginPath();ctx.moveTo(X(p.x),Y(p.y));ctx.lineTo(side?left:left+width,y)
+  ctx.lineWidth=3;ctx.strokeStyle='#ffffffcc';ctx.stroke()
+  ctx.lineWidth=1.2;ctx.strokeStyle=p===selected?'#aa3807':'#174e56';ctx.stroke()
+ }
+ for(let {p,left,y,width,height} of labels){
+  const color=p===selected?'#ad410f':p.lines?'#07557b':'#074843'
+  dot(p,color,p===selected?6:4)
+  ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(left,y-height/2,width,height,5);ctx.fill()
+  ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(p.name,left+width/2,y+font*.36)
+ }
+}
 function draw(){
+ labels=[]
  if(!w)return
  cx=Math.max(0,Math.min(1792,cx));cy=Math.max(0,Math.min(2048,cy))
  ctx.fillStyle='#c5e3e7';ctx.fillRect(0,0,w,h)
@@ -69,9 +101,9 @@ function draw(){
   let color=p===miss?'#ad4334':answered?'#036346':'#ce4e13'
   if(p.lines){path(p);ctx.lineWidth=6;ctx.strokeStyle='#fff9';ctx.stroke();ctx.lineWidth=3.5;ctx.strokeStyle=color;ctx.stroke()}
   dot(p,color,12,p===miss?'×':q&&!answered?'?':'✓')
-  if((!q||answered)&&p!==miss)tag(p,p.name)
+  if(q&&answered&&p!==miss)tag(p,p.name)
  }
- if(!q&&!study&&items.length<=5)for(let p of items)tag(p,p.name)
+ if(!q)overview(items)
  $('scale').textContent='約 '+Math.round(80/s*.28)+' km / 80 px'
 }
 function zoom(f,x=w/2,y=h/2){
@@ -102,6 +134,8 @@ canvas.onpointerup=e=>{
  fingers.delete(e.pointerId)
  if(moved||answered||q&&kind!==1)return
  let x=e.offsetX,y=e.offsetY,items=visible()
+ const label=labels.find(l=>x>=l.left&&x<=l.left+l.width&&Math.abs(y-l.y)<=l.height/2+1)
+ if(label){selected=label.p;group=selected.cat;study=true;menu(false);return}
  function dist(p){return Math.hypot(X(p.x)-x,Y(p.y)-y)}
  let found=items.sort((a,b)=>dist(a)-dist(b))[0]
  if(dist(found)>19){
@@ -118,17 +152,19 @@ function note(p){
 }
 const options=(arr,value)=>arr.map(v=>'<option '+(v===value?'selected':'')+'>'+v+'</option>').join('')
 function menu(reset=true){
+ document.body.classList.toggle('reading',study)
+ document.body.classList.toggle('dense',group==='河川'||group==='縣市')
  q=null;miss=null;answered=false;document.body.classList.remove('play')
  const pool=group==='全部'?bank:byCat(group)
  panel.innerHTML='<small>TAIWAN　/　地圖練習</small><h1>臺灣地形探索</h1>'+
  '<div class="row"><select aria-label="選擇分類" id="group">'+options(study?cats:['全部',...cats],group)+'</select><button id="study">'+(study?'返回測驗':'地圖學習')+'</button></div>'+
- (study?'<label>選擇地名或點選地圖</label><select id="place">'+options(pool.map(p=>p.name),selected.name)+'</select><p class="soft">'+note(selected)+'</p><button class="primary" id="locate">放大看位置</button>':
+ (study?'<div class="categories">'+cats.map(c=>'<button data-cat="'+c+'" class="'+(group===c?'on':'')+'">'+c+'</button>').join('')+'</div><p class="soft">'+group+' · 共 '+pool.length+' 個地名<br>'+ (selected?selected.name+'　'+note(selected):'全圖顯示所有名稱，點標籤可醒目標示。')+'</p>'+(selected?'<button class="primary" id="locate">放大看位置</button>':''):
  '<label>測驗方式 · '+pool.length+' 個地名</label><div class="grid">'+modes.map((m,j)=>'<button data-mode="'+j+'" class="'+(mode===j?'on':'')+'">'+m+'</button>').join('')+'</div><label>每回題數</label><select id="count">'+options([5,10,20,'全部'],count)+'</select><button class="primary" id="start">開始測驗　→</button><button id="review" '+(record.wrong.length?'':'disabled')+'>錯題重練 · '+record.wrong.length+'</button>')
- $('group').onchange=e=>{group=e.target.value;selected=study?byCat(group)[0]:null;menu()}
- $('study').onclick=()=>{study=!study;if(group==='全部')group='山脈';selected=study?byCat(group)[0]:null;menu()}
+ $('group').onchange=e=>{group=e.target.value;selected=null;menu()}
+ $('study').onclick=()=>{study=!study;if(group==='全部')group='山脈';selected=null;menu()}
  if(study){
- $('place').onchange=e=>{selected=pool.find(p=>p.name===e.target.value);menu()}
- $('locate').onclick=()=>{cx=selected.x;cy=selected.y;s=base*(selected.lines?2:4);draw()}
+ panel.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{group=b.dataset.cat;selected=null;menu()})
+ if(selected) $('locate').onclick=()=>{cx=selected.x;cy=selected.y;s=base*(selected.lines?2:4);draw()}
  }else{
  panel.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=+b.dataset.mode;menu(false)})
  $('count').onchange=e=>count=+e.target.value||'全部'
@@ -144,7 +180,7 @@ function next(){
  q=deck[i];kind=mode===3?i%3:mode;answered=false;miss=null;submitted=''
  let set=[q],others=shuffle(byCat(q.cat).filter(p=>p!==q))
  for(let d of [160,75,0])for(let p of others)if(set.length<4&&!set.includes(p)&&set.every(b=>Math.hypot(p.x-b.x,p.y-b.y)>d))set.push(p)
- choices=shuffle(set);document.body.classList.add('play')
+ choices=shuffle(set);document.body.classList.remove('dense','reading');document.body.classList.add('play')
  fitMap();question();window.scrollTo(0,0)
 }
 function question(){
@@ -180,7 +216,7 @@ function finish(){
 }
 function show(html){$('info').innerHTML=html;$('sheet').showModal()}
 $('stats').onclick=()=>show('<h2>分類答對率</h2>'+cats.map(c=>{let [a,b]=record.scores[c]||[0,0];return c+'　'+(b?Math.round(100*a/b)+'%　'+a+' / '+b:'尚未練習')+'<br>'}).join('')+'<hr>待複習　'+(record.wrong.join('、')||'目前沒有錯題')+'<hr>最近 30 回<br>'+record.history.map(([d,c,a,b])=>d+'　'+c+'　'+a+'/'+b).join('<br>'))
-$('about').onclick=()=>show('<h2>臺灣圖誌</h2>GeoLab V1.0 · '+bank.length+' 個地名<p>雙指縮放或拖曳。相鄰位置請放大後再點選。題數超過分類時採全部。綜合挑戰依序輪替三種題型。錯題答對後移除，紀錄只存在本機。</p><p>山脈、地形、縣市等為人工整理的代表點，未逐點測量。河道取自經濟部水利署 <a href="https://data.gov.tw/dataset/25780">河川支流</a>、<a href="https://data.gov.tw/dataset/25781">河川河道</a>，依<a href="https://data.gov.tw/license">政府資料開放授權條款第 1 版</a>簡化。舊圖資可能缺段，僅供學習。</p><p>分層設色與陰影依 <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a> 製作。© Mapzen contributors · SRTM, GMTED, ETOPO1 等。<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">完整來源及授權</a></p>')
+$('about').onclick=()=>show('<h2>臺灣圖誌</h2>GeoLab V1.1 · '+bank.length+' 個地名<p>雙指縮放或拖曳。相鄰位置請放大後再點選。題數超過分類時採全部。綜合挑戰依序輪替三種題型。錯題答對後移除，紀錄只存在本機。</p><p>山脈、地形、縣市等為人工整理的代表點，未逐點測量。河道取自經濟部水利署 <a href="https://data.gov.tw/dataset/25780">河川支流</a>、<a href="https://data.gov.tw/dataset/25781">河川河道</a>，依<a href="https://data.gov.tw/license">政府資料開放授權條款第 1 版</a>簡化。舊圖資可能缺段，僅供學習。</p><p>分層設色與陰影依 <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a> 製作。© Mapzen contributors · SRTM, GMTED, ETOPO1 等。<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">完整來源及授權</a></p>')
 pic.onload=draw;pic.src='tw.webp'
 new ResizeObserver(resize).observe(canvas);resize();menu()
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('offline').textContent='可離線').catch(()=>$('offline').textContent='未快取')
