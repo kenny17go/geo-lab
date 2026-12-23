@@ -22,3 +22,4 @@ body:not(.play) #scale{display:none}
 }
 @media(max-height:550px) and (orientation:landscape){body:not(.play) section{position:relative;top:0}}
 .reading .switcher{order:-2;margin-bottom:8px}.switcher button{border-radius:10px}.reading .switcher button:not(.on){background:#edf5ef}
+body.waterways:not(.play) section{min-height:570px}#jump{margin:8px 0}
